@@ -26,7 +26,7 @@ repos:
     hooks:
       # Run the linter.
       - id: ruff-check
-        args: [ --fix ]
+        args: [--fix]
       # Run the formatter.
       - id: ruff-format
   # Pyright Python type checker
@@ -40,7 +40,18 @@ repos:
   - repo: https://github.com/pre-commit/mirrors-clang-format
     rev: ce4bd7270237e95464b37d808b942f02785192c4 # frozen: v23.1.5
     hooks:
-    - id: clang-format
+      - id: clang-format
+        types_or: [c, c++]
+  # Format pyproject.toml
+  - repo: https://github.com/tox-dev/pyproject-fmt
+    rev: 50e0f3aee9dc5747a5f173f79a7417403c18dda6 # frozen: v2.30.3
+    hooks:
+      - id: pyproject-fmt
+  # Format JSON, YAML, and Markdown
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: 331f33fa4dfbcbca7c3da3620c137fde0faab273 # frozen: v3.9.10
+    hooks:
+      - id: prettier
   # Lint GitHub Actions workflows for errors and security issues
   - repo: https://github.com/jdx/jactionlint
     rev: 1342457921f4894b882889c5beaa42ff39d417e4 # frozen: v2.7.0
