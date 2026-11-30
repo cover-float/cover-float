@@ -13,11 +13,13 @@
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
 
+
 """
 Angela Zheng (angela20061015@gmail.com)
 
+
 Created:        February 10, 2026
-Last Edited:    March 4, 2026
+Last Edited:    November 29, 2026
 """
 
 # TODO: For future: implement logic to get different a and b exponents in regular cases
@@ -100,6 +102,29 @@ def makeCancellationMantissas(fmt: str, d: int) -> tuple[int, int]:
     return a_m, b_m
 
 
+def makeOffsetCancellationMantissas(fmt: str, d: int) -> tuple[int, int]:
+    """Generate bits for mantissas such that exactly -d bits cancel for exponents differing by one."""
+    m = MANTISSA_BITS[fmt]
+    k = -d
+    # fill the front of a's mantissa with d 0s and the front of b's mantissa with (d-1) 1s (-1 for leading 1)
+    a_prefix = 0
+    b_prefix = ((1 << (k - 1)) - 1) << (m - k + 1)
+    # randomly generate tails for both operands
+    if k <= (m - 1):
+        a_tail = 1 << (m - k - 1)
+        if k < m - 1:
+            a_tail |= random.getrandbits(m - k - 2)
+        b_tail = random.getrandbits(m - k)
+    else:
+        a_tail = 0
+        b_tail = 0
+
+    a_m = a_prefix | a_tail
+    b_m = b_prefix | b_tail
+
+    return a_m, b_m
+
+
 def makeNoCancelMantissas(fmt: str) -> tuple[int, int]:
     """Generate mantissas that result in no bit cancellation (d = 0)"""
     m = MANTISSA_BITS[fmt]
@@ -144,26 +169,28 @@ def makeTestVectors(fmt: str, d: int, operation: str, test_f: TextIO, cover_f: T
         a_m, b_m = makeNegPMantissas(fmt)
         b_exp -= 1
     else:
-        a_m, b_m = makeCancellationMantissas(fmt, d)
+        # Decide if we want exponents to be one off or identical
+        if random.random() > 0.5:
+            a_m, b_m = makeOffsetCancellationMantissas(fmt, d)
+            b_exp -= 1
+        else:
+            a_m, b_m = makeCancellationMantissas(fmt, d)
 
-    # Sign assignments based on whether d is 1
-    if is_add:
-        if is_carry:
-            a_sign = 0
-            b_sign = 0
-        else:
-            a_sign = 0
-            b_sign = 1
-    else:
-        if is_carry:
-            a_sign = 0
-            b_sign = 1
-        else:
-            a_sign = 0
-            b_sign = 0
+    # Determine sign of a
+    a_sign = random.randint(0, 1)
+    # Sign assignment of b based on whether d is 1
+    b_sign = a_sign
+    if not is_add:
+        b_sign = 1 - a_sign
+    if not is_carry:
+        a_sign = 1 - a_sign
 
     a_hex = decimalComponentsToHex(fmt, a_sign, a_exp, a_m)
     b_hex = decimalComponentsToHex(fmt, b_sign, b_exp, b_m)
+
+    # Randomly choose order of inputs
+    if random.random() > 0.5:
+        a_hex, b_hex = b_hex, a_hex
 
     write_fn(fmt, a_hex, b_hex, test_f, cover_f, config)
 
