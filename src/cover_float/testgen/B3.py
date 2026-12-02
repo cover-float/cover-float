@@ -656,24 +656,35 @@ def write_cvt_tests(test_f: TextIO, cover_f: TextIO, config: Config, fmt: str) -
         random.seed(reproducible_hash("CFF" + fmt + mode + "B3"))
         for target_fmt in cvt_ops_targets[common.OP_CFF]:
             mantissa_diff = common.MANTISSA_BITS[target_fmt] - common.MANTISSA_BITS[fmt]
-
+            bf16_to_f16 = False
             if target_fmt == fmt:
                 continue
             elif mantissa_diff <= 0:
-                # If fmt (target) has more precision than the other format, then this is not a narrowing conversion, so
-                # no rounding happens
-                continue
+                minnorm_exp_diff = common.UNBIASED_EXP[target_fmt][0] - common.UNBIASED_EXP[fmt][0]
+                if minnorm_exp_diff >= 0:
+                    # If fmt (target) has more precision than the other format, then this is not
+                    # a narrowing conversion, so no rounding happens
+                    continue
+                bf16_to_f16 = True
+                mantissa_diff *= -1
+
+            exp_range = (-24, -19) if bf16_to_f16 else (-10, 10)
 
             goals = targets[:]
             for _ in range(1000):
+                exp = random.randint(exp_range[0], exp_range[1])
+
                 if random.random() < 0.5:
                     # Generate a test where is going to be likely to be zero
-                    mantissa = random.getrandbits(common.MANTISSA_BITS[fmt] + 1) << (mantissa_diff - 1)
-                    exp = random.randint(-10, 10)
+
+                    if bf16_to_f16:
+                        mantissa = random.getrandbits(mantissa_diff)
+                        mantissa = mantissa << (common.MANTISSA_BITS[target_fmt] - mantissa_diff)
+                    else:
+                        mantissa = random.getrandbits(common.MANTISSA_BITS[fmt] + 1) << (mantissa_diff - 1)
 
                     cvt_from = generate_float(random.randint(0, 1), exp, mantissa, target_fmt)
                 else:
-                    exp = random.randint(-10, 10)
                     cvt_from = generate_random_float(exp, target_fmt)
 
                 tv = generate_test_vector(common.OP_CFF, cvt_from, 0, 0, target_fmt, fmt, mode)
