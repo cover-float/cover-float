@@ -23,13 +23,49 @@ covergroup B14_cg (virtual coverfloat_interface CFI);
      *
      ************************************************************************/
 
-    FP_madd_ops: coverpoint CFI.op {
+    F16_effective_madd_ops: coverpoint
+                    (CFI.a[F16_SIGN_BIT] ^ CFI.b[F16_SIGN_BIT] ^ CFI.c[F16_SIGN_BIT])
+                    ^ (CFI.op == OP_FNMADD || CFI.op == OP_FMSUB)
+                    iff (CFI.resultFmt == FMT_HALF) {
         type_option.weight = 0;
-        bins op_fma    = {[OP_FMA : OP_FMA | 32'hF]};
-        bins op_fmadd  = {OP_FMADD};
-        bins op_fmsub  = {OP_FMSUB};
-        bins op_fnmadd = {OP_FNMADD};
-        bins op_fnmsub = {OP_FNMSUB};
+        bins f16_effective_add = {0};
+        bins f16_effective_sub = {1};
+    }
+
+    BF16_effective_madd_ops: coverpoint
+                    (CFI.a[BF16_SIGN_BIT] ^ CFI.b[BF16_SIGN_BIT] ^ CFI.c[BF16_SIGN_BIT])
+                    ^ (CFI.op == OP_FNMADD || CFI.op == OP_FMSUB)
+                    iff (CFI.resultFmt == FMT_BF16) {
+        type_option.weight = 0;
+        bins bf16_effective_add = {0};
+        bins bf16_effective_sub = {1};
+    }
+
+    F32_effective_madd_ops: coverpoint
+                    (CFI.a[F32_SIGN_BIT] ^ CFI.b[F32_SIGN_BIT] ^ CFI.c[F32_SIGN_BIT])
+                    ^ (CFI.op == OP_FNMADD || CFI.op == OP_FMSUB)
+                    iff (CFI.resultFmt == FMT_SINGLE) {
+        type_option.weight = 0;
+        bins f32_effective_add = {0};
+        bins f32_effective_sub = {1};
+    }
+
+    F64_effective_madd_ops: coverpoint
+                    (CFI.a[F64_SIGN_BIT] ^ CFI.b[F64_SIGN_BIT] ^ CFI.c[F64_SIGN_BIT])
+                    ^ (CFI.op == OP_FNMADD || CFI.op == OP_FMSUB)
+                    iff (CFI.resultFmt == FMT_DOUBLE) {
+        type_option.weight = 0;
+        bins f64_effective_add = {0};
+        bins f64_effective_sub = {1};
+    }
+
+    F128_effective_madd_ops: coverpoint
+                    (CFI.a[F128_SIGN_BIT] ^ CFI.b[F128_SIGN_BIT] ^ CFI.c[F128_SIGN_BIT])
+                    ^ (CFI.op == OP_FNMADD || CFI.op == OP_FMSUB)
+                    iff (CFI.resultFmt == FMT_QUAD) {
+        type_option.weight = 0;
+        bins f128_effective_add = {0};
+        bins f128_effective_sub = {1};
     }
 
     /************************************************************************
@@ -128,23 +164,23 @@ covergroup B14_cg (virtual coverfloat_interface CFI);
      ************************************************************************/
 
     `ifdef COVER_F16
-        B14_F16_madd_shift:  cross FP_madd_ops, F16_madd_shift,  F16_result_fmt;
+        B14_F16_madd_shift:  cross F16_effective_madd_ops, F16_madd_shift,  F16_result_fmt;
     `endif
 
     `ifdef COVER_BF16
-        B14_BF16_madd_shift: cross FP_madd_ops, BF16_madd_shift, BF16_result_fmt;
+        B14_BF16_madd_shift: cross BF16_effective_madd_ops, BF16_madd_shift, BF16_result_fmt;
     `endif
 
     `ifdef COVER_F32
-        B14_F32_madd_shift:  cross FP_madd_ops, F32_madd_shift,  F32_result_fmt;
+        B14_F32_madd_shift:  cross F32_effective_madd_ops, F32_madd_shift,  F32_result_fmt;
     `endif
 
     `ifdef COVER_F64
-        B14_F64_madd_shift:  cross FP_madd_ops, F64_madd_shift,  F64_result_fmt;
+        B14_F64_madd_shift:  cross F64_effective_madd_ops, F64_madd_shift,  F64_result_fmt;
     `endif
 
     `ifdef COVER_F128
-        B14_F128_madd_shift: cross FP_madd_ops, F128_madd_shift, F128_result_fmt;
+        B14_F128_madd_shift: cross F128_effective_madd_ops, F128_madd_shift, F128_result_fmt;
     `endif
 
 endgroup
