@@ -648,8 +648,8 @@ def interesting_tests(
                 random.shuffle(mul_sigs)
 
                 # Randomized Exponents so that we get the desired shift
-                prod_exp = random.randint(max(exp_min, exp_min + shift), min(exp_max, exp_max + shift))
-                add_exp = prod_exp - shift
+                prod_exp = random.randint(max(exp_min, exp_min - shift), min(exp_max, exp_max - shift))
+                add_exp = prod_exp + shift
 
                 # Find two exponents that add to prod_exp
                 mul_exp1 = random.randint(max(exp_min, prod_exp - exp_max), min(exp_max, prod_exp - exp_min))
@@ -710,8 +710,8 @@ def uninteresting_tests(
                     shift = -shift
 
             # Randomized Exponents so that we get the desired shift
-            prod_exp = random.randint(max(exp_min, exp_min + shift), min(exp_max, exp_max + shift))
-            add_exp = prod_exp - shift
+            prod_exp = random.randint(max(exp_min, exp_min - shift), min(exp_max, exp_max - shift))
+            add_exp = prod_exp + shift
 
             # Find two exponents that add to prod_exp
             mul_exp1 = random.randint(max(exp_min, prod_exp - exp_max), min(exp_max, prod_exp - exp_min))
