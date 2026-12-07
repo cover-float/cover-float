@@ -23,6 +23,11 @@ This model tests special patterns in the significands of the input operands. Eac
 7. A "checkerboard" pattern (for example 00110011… or 011011011…)
 8. Long sequences of 1s
 9. Long sequences of 0s
+10. Walking-one and walking-zero patterns across every fraction bit position
+11. Walking-one patterns with the LSB fixed to 1, and walking-zero patterns with the LSB fixed to 0
+12. March patterns with progressively longer trailing runs of ones or zeros
+
+The main pattern set is fully crossed for two-input operations. Additional walking, fixed-LSB, and March values are paired with an alternating main pattern in both operand orders to limit the test count.
 
 *Operations Supported*: Divide, Square Root, Remainder, Multiply
 
@@ -55,14 +60,14 @@ The significands we want to generate are modular, so unfortunately, we need to g
 
 === Test Plan
 
-Our test plan is going to be the following (any bits not explicitly set should be be randomized):
+Our test plan is going to be the following (any bits not explicitly set should be randomized):
 
 Leading and Trailing Ones/Zeros:
 
 * Sequences with k leading/trailing ones/zeros where k is in ``{ Nf - 1, Nf - 2, Nf - 3, 3*Nf/4, Nf/2, Nf/2 - 1, Nf/4, 3, 2, 1 }``
 * Sequences with all ones or zeros
 * Allows us to get high, middling, and low numbers of leading and trailing zeros and ones in our sequences
-* This totals to 42 total tests
+* This produces 42 entries before removing repeated values.
 
 Sparse Ones/Zeros:
 
@@ -71,70 +76,130 @@ Sparse Ones/Zeros:
 ** Is in the middle of the significand (Nf/2, Nf/2 - 1)
 ** Is a power of 2
 ** Is a random number that hasn't been chosen yet
-* We will generate 10 cases for ones and 10 for zeros
+* Up to 10 single-bit positions are selected for each polarity.
 * Sequences with 2 distant ones/zeros in positions k1 and k2 where stem:[|k_1 - k_2| > \frac{Nf}{2}]
 ** 3 randomly chosen under these constraints
-* 26 total cases
+* This produces up to 26 entries before removing repeated values.
 
 Checkerboards:
 
 * Sequences with alternating zeros and ones, with subsequence lengths from 1 to 2 at each phase
+* Period-three sequences formed by repeating `001` and `110`, at all three phases. This includes `011011...` and its complement.
 * These cases can stress fdivsqrt with uncommon cases
 * Will force carries to propagate for many short periods
-* This totals to 6 total cases
+* This totals to 12 cases before removing repeated values.
 
 Long Runs of Zeros and Ones:
 
 * Runs of 3Nf/4, starting at 6 different evenly distributed positions
 * Runs of Nf/2, starting at 7 different evenly distributed positions
-* If there are not 10 possible positions, we will just use all of the available positions
-* This totals up to 26 cases
+* The selected positions are deduplicated when rounding produces the same position.
+* This produces up to 26 cases before removing repeated values.
 
-Total: Up to 100 Significands
+Supplemental Patterns:
+
+* Walking one and walking zero patterns cover every significand bit position.
+* Fixed-LSB walking patterns keep the least-significant bit set for walking ones or cleared for walking zeros.
+* March patterns vary the length of a trailing run of ones or zeros from 1 through Nf.
+* Values already present in the main significand set or an earlier supplemental category are removed.
+* Each remaining pattern is paired with an alternating main significand in both operand orders for two-input operations.
+* Square root uses each remaining supplemental pattern once.
+
+Repeated values are removed across all categories before writing coverage bins and forming operand pairs.
+The first category containing a value retains it. This avoids duplicate bins and redundant pairs.
+All distinct original significand values and long-run sampling positions are retained; only repeated numerical values are removed.
+The supplemental patterns use directed pairs instead of joining the full cross, so their test count grows linearly.
+
+Total: Up to 102 fully crossed significands, plus supplemental directed patterns
 
 == Test Count Breakdown
 |===
-| Precision | Leading/Trailing Ones/Zeros | Sparse Inputs | Checkerboards | Long Runs of Ones/Zeros | Total Significands | Total Pairs
+| Precision | Leading/Trailing Ones/Zeros | Sparse Inputs | Checkerboards | Long Runs of Ones/Zeros | Fully Crossed Significands | Full Cross Pairs
 
 | BF16
-| 42
-| 20
-| 6
-| 8
-| 76
-| 5776
+| 34
+| 12
+| 9
+| 7
+| 62
+| 3844
 
 | F16
-| 42
-| 26
-| 6
+| 38
+| 19
 | 12
-| 86
-| 7396
+| 11
+| 80
+| 6400
 
 | F32
 | 42
-| 26
-| 6
-| 24
-| 98
-| 9604
+| 22
+| 12
+| 23
+| 99
+| 9801
 
 | F64
 | 42
+| 22
+| 12
 | 26
-| 6
-| 26
-| 100
-| 10000
+| 102
+| 10404
 
 | F128
 | 42
+| 22
+| 12
 | 26
-| 6
+| 102
+| 10404
+|===
+
+== Supplemental Test Count Breakdown
+|===
+| Precision | Walking One/Zero | Fixed-LSB Walking | March One/Zero | Supplemental Significands | Directed Pairs per Two-Input Operation | Overall Test Vectors
+
+| BF16
+| 2
+| 7
+| 1
+| 10
+| 20
+| 11664
+
+| F16
+| 2
+| 14
+| 7
+| 23
+| 46
+| 19441
+
+| F32
 | 26
+| 42
+| 30
+| 98
+| 196
+| 30188
+
+| F64
+| 84
 | 100
-| 10000
+| 91
+| 275
+| 550
+| 33239
+
+| F128
+| 204
+| 220
+| 211
+| 635
+| 1270
+| 35759
 |===
 
 === Overall Test Count
@@ -143,17 +208,17 @@ Total: Up to 100 Significands
 | Description | Value
 
 | Total Mul Tests
-| 42776
+| 42935
 
 | Total Div Tests
-| 42776
+| 42935
 
 | Total Rem Tests
-| 42776
+| 42935
 
 | Total Sqrt Tests
-| 460
+| 1486
 
 | Total Tests
-| 128788
+| 130291
 |===
