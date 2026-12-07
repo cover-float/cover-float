@@ -104,9 +104,12 @@ def generate_b14_tests(test_f: TextIO, cover_f: TextIO, config: Config, fmt: str
             hex_b = decimalComponentsToHex(fmt, sign_b, exp_b, mant_b)
             hex_c = decimalComponentsToHex(fmt, sign_c, exp_c, mant_c)
 
+            # Randomize rounding mode
+            rm = random.choice(const.ROUNDING_MODES)
+
             # Emit test vector
             run_and_store_test_vector(
-                f"{op}_{const.ROUND_NEAR_EVEN}_{hex_a}_{hex_b}_{hex_c}_{fmt}_{32 * '0'}_{fmt}_00",
+                f"{op}_{rm}_{hex_a}_{hex_b}_{hex_c}_{fmt}_{32 * '0'}_{fmt}_00",
                 test_f,
                 cover_f,
                 config,
