@@ -2,7 +2,7 @@
 Angela Zheng (angela20061015@gmail.com)
 
 Created: 4/28/2026
-Last Modified: 4/28/2026
+Last Modified: 12/08/2026
 """
 
 import random
@@ -21,6 +21,7 @@ from cover_float.common.constants import (
     OP_FNMADD,
     OP_FNMSUB,
     OP_MUL,
+    ROUNDING_MODES,
     UNBIASED_EXP,
 )
 from cover_float.common.util import (
@@ -80,7 +81,8 @@ class B16Generator:
         return self.f.get_exp(p_hex), self.f.get_exp(r_hex)
 
     def store(self, op: str, a: str, b: str, c: str) -> None:
-        v = generate_test_vector(op, int(a, 16), int(b, 16), int(c, 16), self.f.name, self.f.name)
+        rm = random.choice(ROUNDING_MODES)
+        v = generate_test_vector(op, int(a, 16), int(b, 16), int(c, 16), self.f.name, self.f.name, rm)
         run_and_store_test_vector(v, self.test_f, self.cover_f, self.config)
 
     def get_random_split(self, target_exp: int) -> tuple[int, int]:
