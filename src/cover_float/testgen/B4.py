@@ -213,12 +213,6 @@ def _gs_b(gs: int, sign: int, E: int, M: int, bias: int) -> str:
     return _fp_hex(sign, biased_exp, mantissa, E, M)
 
 
-def _at_biased_exp(sign: int, biased_exp: int, E: int, M: int) -> str:
-    """A normal FP number with the given biased_exp and all-ones mantissa."""
-    biased_exp = max(1, min(biased_exp, _max_biased(E)))
-    return _fp_hex(sign, biased_exp, (1 << M) - 1, E, M)
-
-
 # ---------------------------------------------------------------------------
 # Emit helper
 # ---------------------------------------------------------------------------
@@ -718,13 +712,16 @@ def _group3_exp_sweep(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover
 
     d = target_biased_exp - max_biased, d in {-3..+3}.
 
-    d <= 0: A = representable number with biased_exp = max_biased+d (all-ones
-           mantissa). Neutral second operand preserves the exponent.
+    d <= 0: Random operands whose intermediate has exponent max_biased+d.
+           (Not x + 0 or x x 1.0, which many FPUs special-case.)
+           Every intermediate stays in [1, 1.75) x 2^target_exp, so no
+           rounding mode can carry it into the next exponent.
 
-      ADD/SUB:             A ± 0
-      MUL/DIV:             A x 1.0 / A / 1.0
-      FMADD/FMSUB:         (A x 1.0) ± 0
-      FNMADD/FNMSUB:       (-A x 1.0) ∓ 0  →  +(-(-A)) = A for positive sign
+      ADD/SUB:             A ± C       A in [1, 1.5) x 2^target_exp, C < 0.25 x 2^target_exp
+      MUL:                 random factors, exponents summing to target_exp
+      DIV:                 random A / B with A / B in [1, 1.5] x 2^target_exp
+      FMADD/FMSUB:         (random product) ± C
+      FNMADD/FNMSUB:       -(random product of opposite sign) ∓ C
 
     d > 0: No representable finite number has biased_exp > max_biased, so the
            intermediate must be produced via overflow arithmetic.
@@ -743,27 +740,40 @@ def _group3_exp_sweep(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover
     The test vectors are still emitted (they hit d=1 instead).
     """
     mb = _max_biased(E)
-    one = _one(E, M, bias)
 
     for d in range(-3, 4):
         for sign in (0, 1):
             for rm in ROUND_MODES:
                 if d <= 0:
-                    a_pos = _at_biased_exp(0, mb + d, E, M)
-                    a_neg = _at_biased_exp(1, mb + d, E, M)
-                    a = a_neg if sign == 1 else a_pos  # dominant operand
-                    an = a_pos if sign == 1 else a_neg  # negated dominant (for FN* ops)
+                    target_exp = mb + d - bias
 
-                    _emit(const.OP_ADD, rm, a, ZERO_PAD, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_SUB, rm, a, ZERO_PAD, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_MUL, rm, a, one, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_DIV, rm, a, one, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_FMADD, rm, a, one, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_FMSUB, rm, a, one, ZERO_PAD, fmt, test_f, cover_f, config)
-                    # FNMADD: -(an x 1) - 0 = -an.  For sign=0: an=a_neg, so -an = +a_pos ✓
-                    #                                 For sign=1: an=a_pos, so -an = -a_pos ✓
-                    _emit(const.OP_FNMADD, rm, an, one, ZERO_PAD, fmt, test_f, cover_f, config)
-                    _emit(const.OP_FNMSUB, rm, an, one, ZERO_PAD, fmt, test_f, cover_f, config)
+                    # A in [1, 1.5) x 2^target_exp (top mantissa bit 0)
+                    a = _fp_hex(sign, mb + d, random.getrandbits(M - 1), E, M)
+
+                    # Random small addend C < 0.25 x 2^target_exp (same exponent and mantissa, both signs)
+                    c_exp = mb + d - random.randint(3, M)
+                    c_mantissa = random.getrandbits(M)
+                    c = _fp_hex(sign, c_exp, c_mantissa, E, M)
+                    c_op = _fp_hex(1 - sign, c_exp, c_mantissa, E, M)  # opposite-sign addend
+
+                    mul_a, mul_b = generate_mul_group3(fmt, M, sign, target_exp)
+                    mul_a_op, mul_b_op = generate_mul_group3(fmt, M, 1 - sign, target_exp)  # for FN* ops
+                    div_a, div_b = generate_div_group3(fmt, M, sign, target_exp)
+
+                    # ADD: ±A + ±C
+                    _emit(const.OP_ADD, rm, a, c, ZERO_PAD, fmt, test_f, cover_f, config)
+                    # SUB: ±A - (∓C)
+                    _emit(const.OP_SUB, rm, a, c_op, ZERO_PAD, fmt, test_f, cover_f, config)
+                    _emit(const.OP_MUL, rm, mul_a, mul_b, ZERO_PAD, fmt, test_f, cover_f, config)
+                    _emit(const.OP_DIV, rm, div_a, div_b, ZERO_PAD, fmt, test_f, cover_f, config)
+                    # FMADD: (±P) + (±C)
+                    _emit(const.OP_FMADD, rm, mul_a, mul_b, c, fmt, test_f, cover_f, config)
+                    # FMSUB: (±P) - (∓C)
+                    _emit(const.OP_FMSUB, rm, mul_a, mul_b, c_op, fmt, test_f, cover_f, config)
+                    # FNMADD: -(∓P) - (∓C)
+                    _emit(const.OP_FNMADD, rm, mul_a_op, mul_b_op, c_op, fmt, test_f, cover_f, config)
+                    # FNMSUB: -(∓P) + (±C)
+                    _emit(const.OP_FNMSUB, rm, mul_a_op, mul_b_op, c, fmt, test_f, cover_f, config)
 
                 else:  # d > 0
                     scale = _pow2(d, E, M, bias)  # +2^d
@@ -802,16 +812,12 @@ def _generate_group3_mul_factors(
     """Generator for the factors used in the group 3 multiplication test"""
 
     mb = _max_biased(E)
-    one = _one(E, M, bias)
 
     for d in range(-3, 4):
         for sign in (0, 1):
             if d <= 0:
-                a_pos = _at_biased_exp(0, mb + d, E, M)
-                a_neg = _at_biased_exp(1, mb + d, E, M)
-                a = a_neg if sign == 1 else a_pos  # dominant operand
+                yield generate_mul_group3(_fmt, M, sign, mb + d - bias)
 
-                yield (a, one)
             else:  # d > 0
                 scale = _pow2(d, E, M, bias)  # +2^d
 
@@ -821,6 +827,55 @@ def _generate_group3_mul_factors(
                 # Dominant: +MaxNorm for sign=0, -MaxNorm for sign=1
                 a = mn_neg if sign == 1 else mn
                 yield (a, scale)
+
+
+def generate_mul_group3(fmt: str, M: int, sign: int, target_exp: int) -> tuple[str, str]:
+    """Random A, B with A x B in [1, 1.5) x 2^target_exp."""
+    E = const.EXPONENT_BITS[fmt]
+    min_exp, max_exp = const.UNBIASED_EXP[fmt]
+
+    # Find two mantissas whose product is below 1.5 (bit after the leading one is 0)
+    while True:
+        f1 = 1 << M | random.getrandbits(M)
+        f2 = 1 << M | random.getrandbits(M)
+        carry = (f1 * f2).bit_length() == 2 * M + 2
+        if not (f1 * f2) >> (2 * M - 1 + carry) & 1:
+            break
+
+    # Find Exponents
+    exp1 = random.randint(min_exp + 1, max_exp)  # Don't include min norm so we can subtract it later
+    exp2 = target_exp - exp1
+    while exp2 < min_exp or exp2 > max_exp:
+        exp1 = random.randint(min_exp + 1, max_exp)
+        exp2 = target_exp - exp1
+
+    if carry:
+        exp1 -= 1
+
+    a = _fp_hex(sign, exp1 + const.EXPONENT_BIAS[fmt], f1 & ((1 << M) - 1), E, M)
+    b = _fp_hex(0, exp2 + const.EXPONENT_BIAS[fmt], f2 & ((1 << M) - 1), E, M)
+    return a, b
+
+
+def generate_div_group3(fmt: str, M: int, sign: int, target_exp: int) -> tuple[str, str]:
+    """Random A, B with A / B in [1, 1.5] x 2^target_exp."""
+    E = const.EXPONENT_BITS[fmt]
+    min_exp, max_exp = const.UNBIASED_EXP[fmt]
+
+    # Find two mantissas with 1 <= f1 / f2 <= 1.5
+    f2 = 1 << M | random.getrandbits(M)
+    f1 = random.randint(f2, min(f2 * 3 // 2, (1 << (M + 1)) - 1))
+
+    # Find Exponents
+    exp2 = random.randint(min_exp, max_exp)
+    exp1 = target_exp + exp2
+    while exp1 < min_exp or exp1 > max_exp:
+        exp2 = random.randint(min_exp, max_exp)
+        exp1 = target_exp + exp2
+
+    a = _fp_hex(sign, exp1 + const.EXPONENT_BIAS[fmt], f1 & ((1 << M) - 1), E, M)
+    b = _fp_hex(0, exp2 + const.EXPONENT_BIAS[fmt], f2 & ((1 << M) - 1), E, M)
+    return a, b
 
 
 # ---------------------------------------------------------------------------
