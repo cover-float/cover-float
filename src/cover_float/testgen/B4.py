@@ -178,6 +178,7 @@ def _t_k_half(k: int, sign: int, E: int, M: int, bias: int) -> str:
     For k = 1: T_1 = 2^(unbiased_max+1), T_1/2 = 2^unbiased_max.
                biased_exp = max_biased, mantissa = 0.  Exact.
     For k = 2: T_2/2 is not exactly representable in any supported format.
+               MUL builds T_2 by factoring instead (see _group1a_tk), except BF16.
                We use T_1/2 (biased_exp = max_biased, mantissa = 0) as the
                closest representable value.  The resulting intermediate equals
                T_1 rather than T_2; T_1 is still in the ±3ulp coverage window.
@@ -255,8 +256,6 @@ def _emit_convert(
 # ---------------------------------------------------------------------------
 # Group 1A: T_k integer-ULP offsets
 # ---------------------------------------------------------------------------
-
-
 def _group1a_tk(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover_f: TextIO, config: Config) -> None:
     """
     7 k values x 8 operations x 2 signs x 5 rounding modes = 560 vectors.
@@ -264,10 +263,11 @@ def _group1a_tk(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover_f: Te
     For each (k, sign, rm), emit one vector per operation using the exact
     construction that drives the infinite-precision intermediate to ±T_k.
 
+
     Positive intermediate (+T_k), sign=0:
       ADD:    A = +MaxNorm,    B = +k*ulp
       SUB:    A = +MaxNorm,    B = -k*ulp          (A - (-k*ulp) = T_k)
-      MUL:    A = +(T_k/2),   B = 2.0
+      MUL:    A = +(T_k/2),   B = 2.0     (k=2: T_2/2 is not representable, so A x B = T_2 by factoring; BF16 falls back to T_1)
       DIV:    A = +(T_k/2),   B = 0.5
       FMADD:  A = +MaxNorm/2, B = 2.0, C = +k*ulp
       FMSUB:  A = +MaxNorm/2, B = 2.0, C = -k*ulp  (A*B - C = MaxNorm + k*ulp)
@@ -278,6 +278,7 @@ def _group1a_tk(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover_f: Te
     """
     two = _two(E, M, bias)
     half = _half_fp(E, M, bias)
+    _, max_exp = const.UNBIASED_EXP[fmt]
 
     for k in range(-3, 4):
         k_ulp = _k_ulp(k, E, M, bias)
@@ -291,6 +292,19 @@ def _group1a_tk(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover_f: Te
 
             # T_k/2 operand for MUL/DIV
             tk2 = _t_k_half(k, sign, E, M, bias)
+
+            # MUL operands: T_k/2 x 2.0, except k=2 which uses two exact factors of T_2
+            mul_a, mul_b = tk2, two
+            if k == 2 and fmt != const.FMT_BF16:  # Impossible for BF16: 2^8 + 1 = 257 is prime
+                f1, f2 = generate_exact_mul_group1a(fmt, M)
+
+                # Exponents sum to max_exp + 1, the exponent of T_2
+                exp1, exp2 = 1, max_exp
+                if (f1 * f2).bit_length() == 2 * M + 2:
+                    exp1 -= 1
+
+                mul_a = _fp_hex(sign, exp1 + const.EXPONENT_BIAS[fmt], f1 & ((1 << M) - 1), E, M)
+                mul_b = _fp_hex(0, exp2 + const.EXPONENT_BIAS[fmt], f2 & ((1 << M) - 1), E, M)
 
             # For sign=0 the B operand of ADD/SUB uses the raw k_ulp/neg_k_ulp.
             # For sign=1 we need to produce -T_k = -MaxNorm - k*ulp:
@@ -314,12 +328,31 @@ def _group1a_tk(fmt: str, E: int, M: int, bias: int, test_f: TextIO, cover_f: Te
             for rm in ROUND_MODES:
                 _emit(const.OP_ADD, rm, mn, add_b, ZERO_PAD, fmt, test_f, cover_f, config)
                 _emit(const.OP_SUB, rm, mn, sub_b, ZERO_PAD, fmt, test_f, cover_f, config)
-                _emit(const.OP_MUL, rm, tk2, two, ZERO_PAD, fmt, test_f, cover_f, config)
+                _emit(const.OP_MUL, rm, mul_a, mul_b, ZERO_PAD, fmt, test_f, cover_f, config)
                 _emit(const.OP_DIV, rm, tk2, half, ZERO_PAD, fmt, test_f, cover_f, config)
                 _emit(const.OP_FMADD, rm, hmn, two, fmadd_c, fmt, test_f, cover_f, config)
                 _emit(const.OP_FMSUB, rm, hmn, two, fmsub_c, fmt, test_f, cover_f, config)
                 _emit(const.OP_FNMADD, rm, hmn_op, two, fnmadd_c, fmt, test_f, cover_f, config)
                 _emit(const.OP_FNMSUB, rm, hmn_op, two, fnmsub_c, fmt, test_f, cover_f, config)
+
+
+def generate_exact_mul_group1a(fmt: str, nf: int) -> tuple[int, int]:
+    target = ((1 << (nf + 1)) + 1) << (nf - 1)  # T_2 significand: 2^p + 1
+
+    factors = factorint(target)
+    f1, f2 = factors_to_bit_width(factors, target, nf + 1)
+
+    if f1 == 0 or f2 == 0:
+        # Try the target as 2.2nf
+        target *= 2
+
+        factors = factorint(target)
+        f1, f2 = factors_to_bit_width(factors, target, nf + 1)
+
+        if f1 == 0 or f2 == 0:
+            raise ValueError(f"Could Not Find Factors for T_2, fmt: {fmt}, factors: {factors}, target: {target:b}")
+
+    return f1, f2
 
 
 # ---------------------------------------------------------------------------
