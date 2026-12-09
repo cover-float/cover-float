@@ -20,7 +20,7 @@
 #
 # Tests every possible value of the alignment shift between the multiplication
 # result and the addend in a fused multiply-add (FMA) operation. The shift is
-# defined as S = unbiased_exp(A*B) - unbiased_exp(C).
+# defined as S = unbiased_exp(C) - unbiased_exp(A*B).
 
 import random
 from typing import TextIO
@@ -62,8 +62,8 @@ def generate_b14_tests(test_f: TextIO, cover_f: TextIO, config: Config, fmt: str
             # Section 5: Exponent Construction Algorithm
 
             # 1. Pick unbiased C exponent
-            c_lo = max(min_u, 2 * min_u - target_shift)
-            c_hi = min(max_u, 2 * max_u - target_shift)
+            c_lo = max(min_u, 2 * min_u + target_shift)
+            c_hi = min(max_u, 2 * max_u + target_shift)
 
             if c_lo > c_hi:
                 continue
@@ -71,7 +71,7 @@ def generate_b14_tests(test_f: TextIO, cover_f: TextIO, config: Config, fmt: str
             c_u = rng.randint(c_lo, c_hi)
 
             # 2. Compute unbiased product exponent
-            p_u = target_shift + c_u
+            p_u = c_u - target_shift
 
             # 3. Split p_u into a_u + b_u
             a_lo = max(min_u, p_u - max_u)

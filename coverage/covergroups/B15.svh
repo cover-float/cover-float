@@ -136,7 +136,7 @@ covergroup B15_cg (virtual coverfloat_interface CFI);
      *
      ************************************************************************/
 
-    F16_madd_shift: coverpoint $signed(get_product_exponent(CFI.a, CFI.b, FMT_HALF) - int'(CFI.c[F16_E_UPPER : F16_E_LOWER])) {
+    F16_madd_shift: coverpoint $signed(int'(CFI.c[F16_E_UPPER : F16_E_LOWER]) - get_product_exponent(CFI.a, CFI.b, FMT_HALF)) {
         type_option.weight = 0;
 
         bins big_neg_shift[] = {[-2 * F16_M_BITS - 1  : -2 * F16_M_BITS + 1]};
@@ -146,7 +146,7 @@ covergroup B15_cg (virtual coverfloat_interface CFI);
 
     }
 
-    BF16_madd_shift: coverpoint $signed(get_product_exponent(CFI.a, CFI.b, FMT_BF16) - int'(CFI.c[BF16_E_UPPER : BF16_E_LOWER])) {
+    BF16_madd_shift: coverpoint $signed(int'(CFI.c[BF16_E_UPPER : BF16_E_LOWER]) - get_product_exponent(CFI.a, CFI.b, FMT_BF16)) {
         type_option.weight = 0;
 
         bins big_neg_shift[] = {[-2 * BF16_M_BITS - 1  : -2 * BF16_M_BITS + 1]};
@@ -156,7 +156,7 @@ covergroup B15_cg (virtual coverfloat_interface CFI);
 
     }
 
-    F32_madd_shift: coverpoint $signed(get_product_exponent(CFI.a, CFI.b, FMT_SINGLE) - int'(CFI.c[F32_E_UPPER : F32_E_LOWER])) {
+    F32_madd_shift: coverpoint $signed(int'(CFI.c[F32_E_UPPER : F32_E_LOWER]) - get_product_exponent(CFI.a, CFI.b, FMT_SINGLE)) {
         type_option.weight = 0;
 
         bins big_neg_shift[] = {[-2 * F32_M_BITS - 1  : -2 * F32_M_BITS + 1]};
@@ -166,7 +166,7 @@ covergroup B15_cg (virtual coverfloat_interface CFI);
 
     }
 
-    F64_madd_shift: coverpoint $signed(get_product_exponent(CFI.a, CFI.b, FMT_DOUBLE) - int'(CFI.c[F64_E_UPPER : F64_E_LOWER])) {
+    F64_madd_shift: coverpoint $signed(int'(CFI.c[F64_E_UPPER : F64_E_LOWER]) - get_product_exponent(CFI.a, CFI.b, FMT_DOUBLE)) {
         type_option.weight = 0;
 
         bins big_neg_shift[] = {[-2 * F64_M_BITS - 1  : -2 * F64_M_BITS + 1]};
@@ -176,7 +176,7 @@ covergroup B15_cg (virtual coverfloat_interface CFI);
 
     }
 
-    F128_madd_shift: coverpoint $signed(get_product_exponent(CFI.a, CFI.b, FMT_QUAD) - int'(CFI.c[F128_E_UPPER : F128_E_LOWER])) {
+    F128_madd_shift: coverpoint $signed(int'(CFI.c[F128_E_UPPER : F128_E_LOWER]) - get_product_exponent(CFI.a, CFI.b, FMT_QUAD)) {
         type_option.weight = 0;
 
         bins big_neg_shift[] = {[-2 * F128_M_BITS - 1  : -2 * F128_M_BITS + 1]};
