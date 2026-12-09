@@ -109,6 +109,15 @@ def generate_case(
             multiplication_exp = addend_exp - shift
             if cancellation == 0:
                 multiplication_exp -= 2
+                if op in [constants.OP_FMSUB, constants.OP_FNMSUB]:
+                    if subnorm_amount != nf:
+                        # set 2nd most significant bit to 1 to prevent cancellation
+                        addend_sig |= 1 << (nf - subnorm_amount - 1)
+                    else:
+                        return  # we can't generate an effective subtraction case with 0 cancellation for minsubnorm
+                if op in [constants.OP_FMADD, constants.OP_FNMADD] and subnorm_amount + 2 <= nf:
+                    # set 3rd most significant bit to 0 to prevent carry
+                    addend_sig &= (1 << nf) - 1 - (1 << (nf - subnorm_amount - 2))
         else:
             multiplication_exp = addend_exp - shift
             # We want to cancel the first -cancellation bits
@@ -170,7 +179,6 @@ def generate_case(
             # Build out the addend sig, and only allow it to have nf bits
             full_addend_sig = leading_bits << shift_into_sig | extra_bits
             addend_sig = full_addend_sig & ((1 << nf) - 1)
-
         # Build Floating Point Inputs, given the previous information
 
         # 1. Signs
@@ -179,7 +187,9 @@ def generate_case(
         multiplication_sign1 = random.randint(0, 1)
         multiplication_sign2 = multiplication_sign1 ^ (0 if multiplication_sign == 0 else 1)
 
-        if op in [constants.OP_FMSUB, constants.OP_FNMSUB]:  # Account for FMA variants
+        # Account for FMA variants
+        # For d = 0, we want both effective addition and subtraction, so we don't adjust
+        if op in [constants.OP_FMSUB, constants.OP_FNMSUB] and cancellation != 0:
             addend_sign ^= 1
 
         # 2. Exponents

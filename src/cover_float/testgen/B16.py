@@ -93,7 +93,9 @@ class B16Generator:
     def generate_same_exp(self, d: int, op: str) -> bool:
         f, m = self.f, self.f.m_bits
         a_s, b_s = random.randint(0, 1), random.randint(0, 1)
-        c_s = (a_s ^ b_s) if op in [OP_FMADD, OP_FNMADD] else (a_s ^ b_s) ^ 1
+        # always make c same sign as a*b so that we have effective addition/subtraction
+        # depending on the operation
+        c_s = a_s ^ b_s
         target_p_exp = random.randint(0, f.max_exp)
         a_r = random.randint(0, target_p_exp)
         b_r = target_p_exp - a_r
