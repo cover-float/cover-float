@@ -225,30 +225,40 @@ covergroup B17_cg (virtual coverfloat_interface CFI);
     `ifdef COVER_F32
         B17_F32_subnormal_cancel: cross FMA_ops, F32_src_fmt, F32_madd_cancellation, F32_subnorm_exp, F32_subnormal {
             ignore_bins min_subnorm_carry = binsof(F32_subnorm_exp.negative_exp) intersect {F32_M_BITS-1} && binsof(F32_madd_cancellation.cancel) intersect {1};
+            ignore_bins min_subnorm_effective_subtraction = (binsof(FMA_ops.fmsub) || binsof(FMA_ops.fnmsub))
+                && binsof(F32_subnorm_exp.negative_exp) intersect {F32_M_BITS-1} && binsof(F32_madd_cancellation.cancel) intersect {0};
         }
     `endif
 
     `ifdef COVER_F64
         B17_F64_subnormal_cancel: cross FMA_ops, F64_src_fmt, F64_madd_cancellation, F64_subnorm_exp, F64_subnormal {
             ignore_bins min_subnorm_carry = binsof(F64_subnorm_exp.negative_exp) intersect {F64_M_BITS-1} && binsof(F64_madd_cancellation.cancel) intersect {1};
+            ignore_bins min_subnorm_effective_subtraction = (binsof(FMA_ops.fmsub) || binsof(FMA_ops.fnmsub))
+                && binsof(F64_subnorm_exp.negative_exp) intersect {F64_M_BITS-1} && binsof(F64_madd_cancellation.cancel) intersect {0};
         }
     `endif
 
     `ifdef COVER_F128
         B17_F128_subnormal_cancel: cross FMA_ops, F128_src_fmt, F128_madd_cancellation, F128_subnorm_exp, F128_subnormal {
             ignore_bins min_subnorm_carry = binsof(F128_subnorm_exp.negative_exp) intersect {F128_M_BITS-1} && binsof(F128_madd_cancellation.cancel) intersect {1};
+            ignore_bins min_subnorm_effective_subtraction = (binsof(FMA_ops.fmsub) || binsof(FMA_ops.fnmsub))
+                && binsof(F128_subnorm_exp.negative_exp) intersect {F128_M_BITS-1} && binsof(F128_madd_cancellation.cancel) intersect {0};
         }
     `endif
 
     `ifdef COVER_F16
         B17_F16_subnormal_cancel: cross FMA_ops, F16_src_fmt, F16_madd_cancellation, F16_subnorm_exp, F16_subnormal {
             ignore_bins min_subnorm_carry = binsof(F16_subnorm_exp.negative_exp) intersect {F16_M_BITS-1} && binsof(F16_madd_cancellation.cancel) intersect {1};
+            ignore_bins min_subnorm_effective_subtraction = (binsof(FMA_ops.fmsub) || binsof(FMA_ops.fnmsub))
+                && binsof(F16_subnorm_exp.negative_exp) intersect {F16_M_BITS-1} && binsof(F16_madd_cancellation.cancel) intersect {0};
         }
     `endif
 
     `ifdef COVER_BF16
         B17_BF16_subnormal_cancel: cross FMA_ops, BF16_src_fmt, BF16_madd_cancellation, BF16_subnorm_exp, BF16_subnormal {
             ignore_bins min_subnorm_carry = binsof(BF16_subnorm_exp.negative_exp) intersect {BF16_M_BITS-1} && binsof(BF16_madd_cancellation.cancel) intersect {1};
+            ignore_bins min_subnorm_effective_subtraction = (binsof(FMA_ops.fmsub) || binsof(FMA_ops.fnmsub))
+                && binsof(BF16_subnorm_exp.negative_exp) intersect {BF16_M_BITS-1} && binsof(BF16_madd_cancellation.cancel) intersect {0};
         }
     `endif
 endgroup
