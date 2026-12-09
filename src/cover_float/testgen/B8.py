@@ -96,7 +96,7 @@ def divideSetRounding(
     return None
 
 
-def check_div_result(result: str, target: int, sticky_length: int) -> bool:
+def check_result(result: str, target: int, sticky_length: int) -> bool:
     fields = unpack_test_vector(result)
     interm_mantissa = f"{fields.interm_sig:0{constants.INTER_SIGNIFICAND_LENGTH}b}"
     fmt = fields.output_format
@@ -142,24 +142,11 @@ def generate_exponents(fmt: str, *, subtract: bool = False) -> tuple[int, int]:
     return exp1, exp2
 
 
-def check_sqrt_result(result: str, target: int, sticky_length: int) -> bool:
-    return check_div_result(result, target, sticky_length)  # same check so reuse
-
-
 def sqrt_rounding(lsb: int, guard: int, target: int, extra_bits: int, fmt: str) -> tuple[int, int] | None:
     nf = constants.MANTISSA_BITS[fmt]
 
-    N = 1 << nf
-    # affine permutation to avoid biasing small mantissas
-    # also avoids memory issue for large nf
-    a = random.randrange(1, N)
-    while math.gcd(a, N) != 1:
-        a = random.randrange(1, N)
-    b = random.randrange(N)
-
-    mantissa = b
-    for _ in range(N):
-        mantissa = (mantissa + a) & ((1 << nf) - 1)
+    while True:
+        mantissa = random.getrandbits(nf)
         if mantissa & 1 != lsb:
             continue  # need to match lsb
         # construct sqrt's mantissa with lsb, guard, extra bits, and target
@@ -184,39 +171,33 @@ def sqrt_rounding(lsb: int, guard: int, target: int, extra_bits: int, fmt: str) 
 
         if lower > upper:
             continue
+        c = random.randint(lower, upper)  # choose random candidate from range
+        sigA = c
+        exp_adjustment = 0
+        if c > bound:
+            if c & 1:
+                # not a valid number since odd exponent nums should have 0 at the end
+                # since we need to truncate them to fit in mantissa
+                continue
+            # shift result and account for exponent offset
+            sigA = c >> 1
+            exp_adjustment = 1
 
-        # shuffle to make sure it doesn't bias smaller candidates
-        candidates = list(range(lower, upper + 1))
-        random.shuffle(candidates)
-        for c in candidates:
-            sigA = c
-            exp_adjustment = 0
-            if c > bound:
-                if c & 1:
-                    # not a valid number since odd exponent nums should have 0 at the end
-                    # since we need to truncate them to fit in mantissa
-                    continue
-                # shift result and account for exponent offset
-                sigA = c >> 1
-                exp_adjustment = 1
+        sigA &= (1 << nf) - 1  # remove leading 1
 
-            sigA &= (1 << nf) - 1  # remove leading 1
+        # checking result to make sure it matches goals
 
-            # checking result to make sure it matches goals
+        # find the sqrt of candidate with correct exp adjustment
+        root = math.isqrt((c * denominator) >> nf)
 
-            # find the sqrt of candidate with correct exp adjustment
-            root = math.isqrt((c * denominator) >> nf)
+        generated_lsb = (root >> (extra_bits + 1)) & 1
+        generated_guard = (root >> extra_bits) & 1
+        generated_sticky = root & ((1 << extra_bits) - 1)
 
-            generated_lsb = (root >> (extra_bits + 1)) & 1
-            generated_guard = (root >> extra_bits) & 1
-            generated_sticky = root & ((1 << extra_bits) - 1)
-
-            if generated_lsb == lsb and generated_guard == guard and generated_sticky == target:
-                return sigA, exp_adjustment
-            else:
-                raise ValueError(f"Sqrt Calculation Failure for lsb={lsb}, guard={guard}, sticky={target:b}, fmt={fmt}")
-
-    return None
+        if generated_lsb == lsb and generated_guard == guard and generated_sticky == target:
+            return sigA, exp_adjustment
+        else:
+            raise ValueError(f"Sqrt Calculation Failure for lsb={lsb}, guard={guard}, sticky={target:b}, fmt={fmt}")
 
 
 def generate_sqrt_tests(
@@ -227,7 +208,7 @@ def generate_sqrt_tests(
     nf = constants.MANTISSA_BITS[fmt]
     if not target_bits:
         target_bits = min(nf - 3, SQRT_UPPER_BITS_LIMIT)  # hard limit to prevent overcomputation
-    for target in itertools.chain(range(1, 4), range((1 << target_bits) - 4, (1 << target_bits))):
+    for target in generate_extra_bits_patterns(target_bits):
         for sign, lsb, guard in sign_lsb_guard():
             if sign == 1:
                 continue  # only do positive sqrt testcases
@@ -248,7 +229,7 @@ def generate_sqrt_tests(
             tv = generate_test_vector(constants.OP_SQRT, f, 0, 0, fmt, fmt, rm)
             result = run_test_vector(tv)
             info = extract_rounding_info(result)
-            if check_sqrt_result(result, target, target_bits) and info["Guard"] == guard and info["LSB"] == lsb:
+            if check_result(result, target, target_bits) and info["Guard"] == guard and info["LSB"] == lsb:
                 store_cover_vector(result, test_f, cover_f, config)
             else:
                 raise ValueError(
@@ -266,7 +247,7 @@ def generate_div_tests(
     if not target_bits:
         target_bits = nf - 2
 
-    for target in itertools.chain(range(1, 4), range((1 << target_bits) - 4, (1 << target_bits))):
+    for target in generate_extra_bits_patterns(target_bits):
         for sign, lsb, guard in sign_lsb_guard():
             maybe_result = divideSetRounding(lsb, guard, target, target_bits, fmt)
             if not maybe_result:
@@ -285,7 +266,7 @@ def generate_div_tests(
             tv = generate_test_vector(constants.OP_DIV, f1, f2, 0, fmt, fmt, rm)
             result = run_test_vector(tv)
             info = extract_rounding_info(result)
-            if check_div_result(result, target, target_bits) and info["Guard"] == guard and info["LSB"] == lsb:
+            if check_result(result, target, target_bits) and info["Guard"] == guard and info["LSB"] == lsb:
                 store_cover_vector(result, test_f, cover_f, config)
             else:
                 raise ValueError(f"Div Result Failure, lsb={lsb}, guard={guard}, sticky={target:b}, fmt={fmt}")
