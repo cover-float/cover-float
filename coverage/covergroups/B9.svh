@@ -128,6 +128,58 @@ covergroup B9_cg (virtual coverfloat_interface CFI);
         `include "bins_templates/generated/B9_F128_special_sigs.svh"
     }
 
+    F16_a_supplemental_sigs: coverpoint (CFI.a[F16_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F16_supplemental_sigs.svh"
+    }
+    BF16_a_supplemental_sigs: coverpoint (CFI.a[BF16_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_BF16_supplemental_sigs.svh"
+    }
+    F32_a_supplemental_sigs: coverpoint (CFI.a[F32_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F32_supplemental_sigs.svh"
+    }
+    F64_a_supplemental_sigs: coverpoint (CFI.a[F64_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F64_supplemental_sigs.svh"
+    }
+    F128_a_supplemental_sigs: coverpoint (CFI.a[F128_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F128_supplemental_sigs.svh"
+    }
+
+    F16_b_supplemental_sigs: coverpoint (CFI.b[F16_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F16_supplemental_sigs.svh"
+    }
+    BF16_b_supplemental_sigs: coverpoint (CFI.b[BF16_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_BF16_supplemental_sigs.svh"
+    }
+    F32_b_supplemental_sigs: coverpoint (CFI.b[F32_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F32_supplemental_sigs.svh"
+    }
+    F64_b_supplemental_sigs: coverpoint (CFI.b[F64_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F64_supplemental_sigs.svh"
+    }
+    F128_b_supplemental_sigs: coverpoint (CFI.b[F128_M_UPPER : 0]) {
+        type_option.weight = 0;
+
+        `include "bins_templates/generated/B9_F128_supplemental_sigs.svh"
+    }
+
     /************************************************************************
      *
      * Main crosses (precision-sorted)
@@ -135,28 +187,43 @@ covergroup B9_cg (virtual coverfloat_interface CFI);
      ************************************************************************/
 
     `ifdef COVER_F16
-        B9_F16:      cross FP_muldiv_ops,  F16_a_special_sigs,  F16_b_special_sigs,  F16_result_fmt;
-        B9_F16_sqrt: cross FP_sqrt_op,     F16_a_special_sigs,                       F16_result_fmt;
+        B9_F16:                cross FP_muldiv_ops, F16_a_special_sigs,      F16_b_special_sigs,      F16_result_fmt;
+        B9_F16_sqrt:           cross FP_sqrt_op,    F16_a_special_sigs,                               F16_result_fmt;
+        B9_F16_supplemental_a: cross FP_muldiv_ops, F16_a_supplemental_sigs,                          F16_result_fmt;
+        B9_F16_supplemental_b: cross FP_muldiv_ops,                          F16_b_supplemental_sigs, F16_result_fmt;
+        B9_F16_supplemental_sqrt: cross FP_sqrt_op, F16_a_supplemental_sigs,                          F16_result_fmt;
     `endif // COVER_F16
 
     `ifdef COVER_BF16
-        B9_BF16:      cross FP_muldiv_ops, BF16_a_special_sigs, BF16_b_special_sigs, BF16_result_fmt;
-        B9_BF16_sqrt: cross FP_sqrt_op,    BF16_a_special_sigs,                      BF16_result_fmt;
+        B9_BF16:                cross FP_muldiv_ops, BF16_a_special_sigs,      BF16_b_special_sigs,      BF16_result_fmt;
+        B9_BF16_sqrt:           cross FP_sqrt_op,    BF16_a_special_sigs,                                BF16_result_fmt;
+        B9_BF16_supplemental_a: cross FP_muldiv_ops, BF16_a_supplemental_sigs,                           BF16_result_fmt;
+        B9_BF16_supplemental_b: cross FP_muldiv_ops,                           BF16_b_supplemental_sigs, BF16_result_fmt;
+        B9_BF16_supplemental_sqrt: cross FP_sqrt_op, BF16_a_supplemental_sigs,                           BF16_result_fmt;
     `endif // COVER_BF16
 
     `ifdef COVER_F32
-        B9_F32:      cross FP_muldiv_ops,  F32_a_special_sigs,  F32_b_special_sigs,  F32_result_fmt;
-        B9_F32_sqrt: cross FP_sqrt_op,     F32_a_special_sigs,                       F32_result_fmt;
+        B9_F32:                cross FP_muldiv_ops, F32_a_special_sigs,      F32_b_special_sigs,      F32_result_fmt;
+        B9_F32_sqrt:           cross FP_sqrt_op,    F32_a_special_sigs,                               F32_result_fmt;
+        B9_F32_supplemental_a: cross FP_muldiv_ops, F32_a_supplemental_sigs,                          F32_result_fmt;
+        B9_F32_supplemental_b: cross FP_muldiv_ops,                          F32_b_supplemental_sigs, F32_result_fmt;
+        B9_F32_supplemental_sqrt: cross FP_sqrt_op, F32_a_supplemental_sigs,                          F32_result_fmt;
     `endif // COVER_F32
 
     `ifdef COVER_F64
-        B9_F64:      cross FP_muldiv_ops,  F64_a_special_sigs,  F64_b_special_sigs,  F64_result_fmt;
-        B9_F64_sqrt: cross FP_sqrt_op,     F64_a_special_sigs,                       F64_result_fmt;
+        B9_F64:                cross FP_muldiv_ops, F64_a_special_sigs,      F64_b_special_sigs,      F64_result_fmt;
+        B9_F64_sqrt:           cross FP_sqrt_op,    F64_a_special_sigs,                               F64_result_fmt;
+        B9_F64_supplemental_a: cross FP_muldiv_ops, F64_a_supplemental_sigs,                          F64_result_fmt;
+        B9_F64_supplemental_b: cross FP_muldiv_ops,                          F64_b_supplemental_sigs, F64_result_fmt;
+        B9_F64_supplemental_sqrt: cross FP_sqrt_op, F64_a_supplemental_sigs,                          F64_result_fmt;
     `endif // COVER_F64
 
     `ifdef COVER_F128
-        B9_F128:      cross FP_muldiv_ops, F128_a_special_sigs, F128_b_special_sigs, F128_result_fmt;
-        B9_F128_sqrt: cross FP_sqrt_op,    F128_a_special_sigs,                      F128_result_fmt;
+        B9_F128:                cross FP_muldiv_ops, F128_a_special_sigs,      F128_b_special_sigs,      F128_result_fmt;
+        B9_F128_sqrt:           cross FP_sqrt_op,    F128_a_special_sigs,                                F128_result_fmt;
+        B9_F128_supplemental_a: cross FP_muldiv_ops, F128_a_supplemental_sigs,                           F128_result_fmt;
+        B9_F128_supplemental_b: cross FP_muldiv_ops,                           F128_b_supplemental_sigs, F128_result_fmt;
+        B9_F128_supplemental_sqrt: cross FP_sqrt_op, F128_a_supplemental_sigs,                           F128_result_fmt;
     `endif // COVER_F128
 
 endgroup
