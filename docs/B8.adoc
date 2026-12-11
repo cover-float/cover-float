@@ -23,9 +23,9 @@ For each value selected above, test all the combinations on the LSB of the signi
 
 *Precisions Supported:* `BF_16`, `FP_16`, `FP_32`, `FP_64`, `FP_128`, `INT32`, `UINT32`, `INT64`, `UINT64`
 
-*Operations Supported*: `ADD`, `SUB`, `MUL`, `DIV`, `FMA` (all flavors), `CFI`, `CIF`, `CFF`
+*Operations Supported*: `ADD`, `SUB`, `MUL`, `DIV`, `SQRT`, `FMA` (all flavors), `CFI`, `CIF`, `CFF`
 
-*Unsupported Operations*: `REM`, `SQRT`
+*Unsupported Operations*: `REM`
 
 *Rounding Mode*: Round Nearest to Even, Round Min Magnitude, Round Min, Round Max, Round Near to Max Magnitude
 
@@ -90,6 +90,15 @@ a \equiv c \cdot 2^{-(n-k)} \pmod{b}.
 
 This is fairly trivial to solve, and frequently gives answers that fit constraints on significand lengths.
 
+=== Square Root
+
+Square root uses a brute force approach. The main optimization is to search by squaring the desired mantissa instead of taking the square root of the input. We take a random candidate
+mantissa, set the LSB as desired, then add on the guard bit and target extra bits. This is
+the desired result of the square root, which we can call stem:[result]. To look for inputs that can lead to this specific result, we create a range: any input in the range stem:[(result^2,(result+1)^2)] should lead to stem:[result] when we take the square root of it. If there is an input
+mantissa that is either stem:[n+1] bits (leading one) or stem:[n+2] bits (if we take the square
+root of a floating point number with an odd exponent, the mantissa is multiplied by 2 before the
+square root is taken). We then continue generating new mantissas until a valid result is found.
+
 === Multiplication
 
 Multiplication uses a much simpler modular arithmetic approach. In essence, we are asked to solve stem:[ab \equiv c \pmod{2^k}] where stem:[k] is the number of extra bits. This has the simple solution stem:[a\equiv cb^{-1} \pmod{2^k}]. Implementing a solver for this and checking that significands are of the right size creates the desired significands.
@@ -108,8 +117,8 @@ For these cases, we simply track where the LSB, Guard, and Sticky end up being f
 
 == Test Count Breakdown
 
-For each arithmetic op, we have 8 cases for each combination of sign, lsb, and guard. We then have 7 different cases of extra bits, and 5 and formats rounding modes to run through. This totals 1400 per operation, and across 8 operations, we have 11200 tests.
+For each arithmetic op, we have 8 cases for each combination of sign, lsb, and guard. We then have 7 different cases of extra bits, and 5 and formats rounding modes to run through. This totals 1400 per operation, and across 9 operations, we have 12600 tests.
 
 For the converts, there are again 8 cases for each combination of sign, lsb, and guard with 7 cases of extra bits. Between the signed formats, this results in 27 narrowing conversions. For unsigned formats, we do not test any combination of the sign bit. So, between a signed and unsigned format there are 17 narrowing conversions. Across 45 rounding modes, this gives 9940 combinations. But, a convert between F16 and BF16 can only take on 2 of the extra bits patterns, losing 200 cases, for a total of 9740 cases.
 
-This brings the total test count to 20940 tests.
+This brings the total test count to 22340 tests.
