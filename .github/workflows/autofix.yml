@@ -1,0 +1,45 @@
+# jcarlin@qti.qualcomm.com
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: Apache-2.0
+
+name: autofix.ci
+
+on:
+  pull_request:
+
+# Only run on the latest commit if a PR is updated
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  autofix:
+    name: Update Verilator coverage report
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: verilator/verilator:latest@sha256:da7845c38c2ab84133661a1b1e2d717d028fe0bc629cc06c77bb80571e610448
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+
+      - name: Generate tests
+        run: make all
+
+      - name: Update coverage report
+        run: make update-verilator-report
+
+      - name: Mark workspace as safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Apply fixes
+        uses: autofix-ci/action@7a166d7532b277f34e16238930461bf77f9d7ed8
