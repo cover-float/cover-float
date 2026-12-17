@@ -147,6 +147,17 @@ class B9SignificandGenerator:
 
         return answer
 
+    def generate_period_three(self) -> list[str]:
+        answer: list[str] = []
+
+        # Add both polarities and all phases of a period-three pattern.
+        for fragment in ("001", "110"):
+            pattern = fragment * (self.nf // len(fragment) + 2)
+            for offset in range(len(fragment)):
+                answer.append(pattern[offset : offset + self.nf])
+
+        return answer
+
     def generate_long_runs(self) -> list[str]:
         random.seed(reproducible_hash(self.seed + "long runs"))
 
@@ -173,12 +184,80 @@ class B9SignificandGenerator:
 
         return answer
 
+    def generate_walking(self) -> list[str]:
+        mask = (1 << self.nf) - 1
+        answer: list[str] = []
+
+        for position in range(self.nf):
+            answer.append(f"{1 << position:0{self.nf}b}")
+            answer.append(f"{mask ^ (1 << position):0{self.nf}b}")
+
+        return answer
+
+    def generate_fixed_lsb_walking(self) -> list[str]:
+        mask = (1 << self.nf) - 1
+        answer: list[str] = []
+
+        for position in range(self.nf):
+            answer.append(f"{(1 << position) | 1:0{self.nf}b}")
+            answer.append(f"{(mask ^ (1 << position)) & ~1:0{self.nf}b}")
+
+        return answer
+
+    def generate_march(self) -> list[str]:
+        mask = (1 << self.nf) - 1
+        answer: list[str] = []
+
+        for length in range(1, self.nf + 1):
+            trailing_ones = (1 << length) - 1
+            answer.append(f"{trailing_ones:0{self.nf}b}")
+            answer.append(f"{mask ^ trailing_ones:0{self.nf}b}")
+
+        return answer
+
+    def retain_new(self, significands: list[str], seen: set[int]) -> list[str]:
+        unique: list[str] = []
+        for significand in significands:
+            value = int(significand, 2)
+            if value not in seen:
+                seen.add(value)
+                unique.append(f"{value:0{self.nf}b}")
+        return unique
+
     def generate(self, file: TextIO) -> list[str]:
         leading_trailing = self.generate_leading_and_trailing()
         sparse = self.generate_sparse()
         checkers = self.generate_checkerboards()
         long_runs = self.generate_long_runs()
 
+        self.write_core_coverage(leading_trailing, sparse, checkers, long_runs, file)
+
+        return leading_trailing + sparse + checkers + long_runs
+
+    def generate_b9_core(self, file: TextIO) -> list[str]:
+        leading_trailing = self.generate_leading_and_trailing()
+        sparse = self.generate_sparse()
+        checkers = self.generate_checkerboards() + self.generate_period_three()
+        long_runs = self.generate_long_runs()
+
+        seen: set[int] = set()
+        leading_trailing = self.retain_new(leading_trailing, seen)
+        sparse = self.retain_new(sparse, seen)
+        checkers = self.retain_new(checkers, seen)
+        long_runs = self.retain_new(long_runs, seen)
+
+        self.write_core_coverage(leading_trailing, sparse, checkers, long_runs, file)
+
+        return leading_trailing + sparse + checkers + long_runs
+
+    def write_core_coverage(
+        self,
+        leading_trailing: list[str],
+        sparse: list[str],
+        checkers: list[str],
+        long_runs: list[str],
+        file: TextIO,
+    ) -> None:
         file.write("// Leading and Trailing Ones and Zeros\n")
         self.write_significand_coverage_template(leading_trailing, 0, file)
         file.write("// Sparse Ones and Zeros\n")
@@ -188,7 +267,20 @@ class B9SignificandGenerator:
         file.write("// Long Runs of Zeros and Ones\n")
         self.write_significand_coverage_template(long_runs, len(leading_trailing) + len(sparse) + len(checkers), file)
 
-        return leading_trailing + sparse + checkers + long_runs
+    def generate_supplemental(self, core_significands: list[str], file: TextIO) -> list[str]:
+        seen = {int(significand, 2) for significand in core_significands}
+        walking = self.retain_new(self.generate_walking(), seen)
+        fixed_lsb = self.retain_new(self.generate_fixed_lsb_walking(), seen)
+        march = self.retain_new(self.generate_march(), seen)
+
+        file.write("// Walking Ones and Zeros\n")
+        self.write_significand_coverage_template(walking, 0, file)
+        file.write("// Walking Ones and Zeros With a Fixed LSB\n")
+        self.write_significand_coverage_template(fixed_lsb, len(walking), file)
+        file.write("// Marching Trailing Ones and Zeros\n")
+        self.write_significand_coverage_template(march, len(walking) + len(fixed_lsb), file)
+
+        return walking + fixed_lsb + march
 
     def write_significand_coverage_template(self, significands: list[str], initial: int, file: TextIO) -> None:
         file.writelines(
@@ -196,7 +288,9 @@ class B9SignificandGenerator:
         )
 
 
-def B9_generator(sigs: list[str], fmt: str, test_f: TextIO, cover_f: TextIO, config: Config) -> None:
+def B9_generator(
+    sigs: list[str], supplemental_sigs: list[str], fmt: str, test_f: TextIO, cover_f: TextIO, config: Config
+) -> None:
     exp_min, exp_max = constants.BIASED_EXP[fmt]
     exp_max -= constants.BIAS[fmt]
     exp_min -= constants.BIAS[fmt]
@@ -205,27 +299,52 @@ def B9_generator(sigs: list[str], fmt: str, test_f: TextIO, cover_f: TextIO, con
     exp_max //= 2
     exp_min //= 2
 
-    for op in [*B9_1SRC, *B9_2SRC]:
+    def write_vector(op: str, sig1: str, sig2: str | None = None) -> None:
+        parities = [0, 1] if op in B9_1SRC else [exp_min]
+        for parity in parities:
+            # Generate both exponent parities for sqrt; other operations retain
+            # the full exponent range.
+            exp1 = random.randrange(exp_min + ((exp_min - parity) % 2), exp_max + 1)
+            sign1 = 0 if op in B9_1SRC else random.randint(0, 1)
+            float1 = generate_float(sign1, exp1, int(sig1, 2), fmt)
+
+            if sig2 is None:
+                float2 = 0
+            else:
+                exp2 = random.randint(exp_min, exp_max)
+                sign2 = random.randint(0, 1)
+                float2 = generate_float(sign2, exp2, int(sig2, 2), fmt)
+
+            tv = generate_test_vector(
+                op,
+                float1,
+                float2,
+                0,
+                fmt,
+                fmt,
+                random.choice(constants.ROUNDING_MODES),
+            )
+            run_and_store_test_vector(tv, test_f, cover_f, config)
+
+    for op in B9_1SRC:
+        for sig in sigs:
+            write_vector(op, sig)
+
+    for op in B9_2SRC:
         for sig1 in sigs:
             for sig2 in sigs:
-                # TODO: Be more careful here so as to not accidentally create subnorms/underflows/overflows
-                parities = [0, 1] if op in B9_1SRC else [exp_min]
-                for parity in parities:
-                    # Generate tests with both parities for sqrt, otherwise no change to exponent generation.
-                    exp1 = random.randrange(exp_min + ((exp_min - parity) % 2), exp_max + 1)
+                write_vector(op, sig1, sig2)
 
-                    sign1 = random.randint(0, 1) if op not in B9_1SRC else 0
-                    exp2 = random.randint(exp_min, exp_max)
-                    sign2 = random.randint(0, 1)
-
-                    float1 = generate_float(sign1, exp1, int(sig1, 2), fmt)
-                    float2 = generate_float(sign2, exp2, int(sig2, 2), fmt) if op not in B9_1SRC else 0
-
-                    tv = generate_test_vector(op, float1, float2, 0, fmt, fmt, random.choice(constants.ROUNDING_MODES))
-                    run_and_store_test_vector(tv, test_f, cover_f, config)
-
-                if op in B9_1SRC:
-                    break  # Don't over generate tests
+    # An alternating fraction exercises significand arithmetic while keeping
+    # the supplemental patterns out of the full Cartesian product.
+    nf = len(sigs[0])
+    representative_sig = ("10" * math.ceil(nf / 2))[:nf]
+    for sig in supplemental_sigs:
+        for op in B9_1SRC:
+            write_vector(op, sig)
+        for op in B9_2SRC:
+            write_vector(op, sig, representative_sig)
+            write_vector(op, representative_sig, sig)
 
 
 @register_model("B9")
@@ -234,17 +353,18 @@ def main(config: Config, test_f: TextIO, cover_f: TextIO) -> None:
         generator = B9SignificandGenerator(constants.MANTISSA_BITS[fmt], fmt + "b9")
 
         if config.no_coverage_generation:
-            bins_path = Path(os.devnull)
+            core_bins_path = Path(os.devnull)
+            supplemental_bins_path = Path(os.devnull)
         else:
-            bins_path = Path(
-                "coverage",
-                "covergroups",
-                "bins_templates",
-                "generated",
-                f"B9_{constants.FMT_TO_STRING[fmt]}_special_sigs.svh",
-            )
-            bins_path.parent.mkdir(parents=True, exist_ok=True)
+            bins_directory = Path("coverage", "covergroups", "bins_templates", "generated")
+            core_bins_path = bins_directory / f"B9_{constants.FMT_TO_STRING[fmt]}_special_sigs.svh"
+            supplemental_bins_path = bins_directory / f"B9_{constants.FMT_TO_STRING[fmt]}_supplemental_sigs.svh"
+            bins_directory.mkdir(parents=True, exist_ok=True)
 
-        with bins_path.open("w") as generated_coverage:
-            sigs = generator.generate(generated_coverage)
-            B9_generator(sigs, fmt, test_f, cover_f, config)
+        with (
+            core_bins_path.open("w") as core_coverage,
+            supplemental_bins_path.open("w") as supplemental_coverage,
+        ):
+            sigs = generator.generate_b9_core(core_coverage)
+            supplemental_sigs = generator.generate_supplemental(sigs, supplemental_coverage)
+            B9_generator(sigs, supplemental_sigs, fmt, test_f, cover_f, config)
