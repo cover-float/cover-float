@@ -42,10 +42,14 @@ repos:
     hooks:
     - id: clang-format
   # Lint GitHub Actions workflows for errors and security issues
-  - repo: https://github.com/jdx/jactionlint
-    rev: 1342457921f4894b882889c5beaa42ff39d417e4 # frozen: v2.7.0
+  - repo: local
     hooks:
-      - id: jactionlint-shellcheck
+      - id: arbitre
+        name: arbitre
+        entry: arbitre
+        language: python
+        additional_dependencies: [arbitre==3.1.0, shellcheck-py==0.12.0.1]
+        files: '^(\.github/workflows/|\.github/dependabot\.ya?ml$|(.*/)?action\.ya?ml$)'
   # Find common misspellings
   - repo: https://github.com/codespell-project/codespell
     rev: 57b21406f092110c18776e39b0bda50d37c945c8 # frozen: v2.4.3
