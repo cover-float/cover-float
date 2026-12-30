@@ -12,7 +12,7 @@ Aharoni et al.
 
 This model creates a test-case for each possible value of the number of significant bits in the input operand (which is an integer). A test is created with an example from each of the following ranges: [0], [1], [2,3], [4,7], [8,15], …, [(MaxInt+1)/2, MaxInt]
 
-*Number of tests:* 1420
+*Number of tests:* 1450
 
 *Precisions Supported:* `BF_16`, `FP_16`, `FP_32`, `FP_64`, `FP_128`, `INT32`, `UINT32`, `INT64`, `UINT64`
 
@@ -26,10 +26,25 @@ In an int to float conversion, the hardware must shift the input according to nu
 
 == Test Procedure
 
-We generate an integer with the most significant bit in a desired location, and random entries in the lower bits of the integer. We do this for all bits from bit 0 to bit n-1 where n is the number of non-sign bits in the format (e.g. n=31 for int32). For signed types, we will do this process twice and also test a negative version of a different integer randomly generated according to the same procedure.
+Let `n` be the number of non-sign bits in the input integer type (e.g. `n = 31` for INT32 and `n = 32` for UINT32).
+We generate an integer with its most significant bit at each position from `0` to `n - 1`, with random lower bits.
+The generator also includes zero, represented by `msb = -1` in the loop `range(-1, n)`.
+
+For signed types, each position generates both a positive integer and a negative integer with independently generated lower bits.
+At `msb = -1`, both branches generate zero, so zero appears twice for each signed source and destination format pair.
 
 == Test Count Breakdown
 
-For signed integers, we produce 2*(n-1) tests where n is the length of the integer, and for unsigned integers we produce n tests where n is the length of the integer. Across 32-bit and 64-bit types, this totals to 284 tests.
+For each destination floating-point format, the `n + 1` loop iterations produce `2 * (n + 1)` tests for signed sources and `n + 1` tests for unsigned sources, including the zero inputs described above.
 
-As there are 5 floating point formats to convert to, we arrive at a total of 1420 tests.
+[cols="1,1,1",options="header"]
+|===
+| Source type | Non-sign bits (`n`) | Tests per destination format
+| INT32 | 31 | 64
+| UINT32 | 32 | 33
+| INT64 | 63 | 128
+| UINT64 | 64 | 65
+|===
+
+This gives `64 + 33 + 128 + 65 = 290` tests per destination format.
+Across the 5 floating-point formats, the generator produces `290 * 5 = 1450` tests.
