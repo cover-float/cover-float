@@ -199,8 +199,8 @@ def generate_case(
         mul_f2 = generate_float(multiplication_sign2, multiplication_exp2, sig2, fmt)
         add_f = generate_float(addend_sign, usable_addend_exp, addend_sig, fmt)
 
-        # MINMAG is important to not get rounding errors giving an incorrect subnormal exponent
-        tv = generate_test_vector(op, mul_f1, mul_f2, add_f, fmt, fmt, constants.ROUND_MINMAG)
+        rm = constants.ROUND_MINMAG  # random.choice(constants.ROUNDING_MODES)
+        tv = generate_test_vector(op, mul_f1, mul_f2, add_f, fmt, fmt, rm)
         cv = run_test_vector(tv)
 
         # Check that the generated answer is correct using the cover vector
