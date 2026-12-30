@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from random import seed
 from typing import TextIO
 
+from cover_float.common import constants
 from cover_float.common.config import Config
 from cover_float.common.constants import (
     BIAS,
@@ -21,6 +22,7 @@ from cover_float.common.constants import (
     OP_FNMADD,
     OP_FNMSUB,
     OP_MUL,
+    ROUNDING_MODES,
     UNBIASED_EXP,
 )
 from cover_float.common.util import (
@@ -28,8 +30,12 @@ from cover_float.common.util import (
     generate_test_vector,
     get_result_from_ref,
     reproducible_hash,
+    unpack_test_vector,
 )
-from cover_float.reference import run_and_store_test_vector
+from cover_float.reference import (
+    run_and_store_test_vector,
+    run_test_vector,
+)
 from cover_float.testgen.model import register_model
 
 OPS = [OP_FMADD, OP_FMSUB, OP_FNMADD, OP_FNMSUB]
@@ -64,7 +70,14 @@ class FloatFormat:
 
     def get_exp(self, fp_hex: str) -> int:
         bits = int(fp_hex, 16)
-        return ((bits >> self.m_bits) & ((1 << self.e_bits) - 1)) - self.bias
+        exp_field = (bits >> self.m_bits) & ((1 << self.e_bits) - 1)
+        mant = bits & ((1 << self.m_bits) - 1)
+        if exp_field != 0:
+            return exp_field - self.bias
+        if mant == 0:
+            return self.min_exp - self.m_bits - 1
+        leading_zeros = self.m_bits - mant.bit_length()
+        return self.min_exp - leading_zeros
 
 
 class B16Generator:
@@ -80,8 +93,17 @@ class B16Generator:
         return self.f.get_exp(p_hex), self.f.get_exp(r_hex)
 
     def store(self, op: str, a: str, b: str, c: str) -> None:
-        v = generate_test_vector(op, int(a, 16), int(b, 16), int(c, 16), self.f.name, self.f.name)
-        run_and_store_test_vector(v, self.test_f, self.cover_f, self.config)
+        for rnd_mode in ROUNDING_MODES:
+            v = generate_test_vector(
+                op,
+                int(a, 16),
+                int(b, 16),
+                int(c, 16),
+                self.f.name,
+                self.f.name,
+                rnd_mode,
+            )
+            run_and_store_test_vector(v, self.test_f, self.cover_f, self.config)
 
     def get_random_split(self, target_exp: int) -> tuple[int, int]:
         """Splits a target product exponent into two valid operand exponents."""
@@ -93,7 +115,13 @@ class B16Generator:
     def generate_same_exp(self, d: int, op: str) -> bool:
         f, m = self.f, self.f.m_bits
         a_s, b_s = random.randint(0, 1), random.randint(0, 1)
-        c_s = (a_s ^ b_s) if op in [OP_FMADD, OP_FNMADD] else (a_s ^ b_s) ^ 1
+        effective_subtraction = random.choice([True, False])
+        product_sign = a_s ^ b_s
+        negate_product = op in [OP_FNMADD, OP_FNMSUB]
+        subtract_c = op in [OP_FMSUB, OP_FNMSUB]
+        effective_product_sign = product_sign ^ int(negate_product)
+        effective_c_sign = effective_product_sign ^ int(effective_subtraction)
+        c_s = effective_c_sign ^ int(subtract_c)
         target_p_exp = random.randint(0, f.max_exp)
         a_r = random.randint(0, target_p_exp)
         b_r = target_p_exp - a_r
@@ -145,17 +173,46 @@ class B16Generator:
             return True
         return False
 
+    def get_complex_mantissa(self) -> int:
+        m = self.f.m_bits
+        pattern = random.getrandbits(m)
+
+        # Encourage multiple 1-bits instead of sparse patterns
+        while pattern.bit_count() < max(3, m // 4):
+            pattern = random.getrandbits(m)
+
+        return pattern
+
     def generate_deep_cancel(self, d: int, op: str) -> bool:
         f = self.f
-        a_s, b_s, r_s = random.randint(0, 1), random.randint(0, 1), random.randint(0, 1)
-        res_raw, res_m, a_m, b_m = f.min_exp - 1, 0, 0, 0
+        a_s, b_s, r_s = (random.randint(0, 1), random.randint(0, 1), random.randint(0, 1))
+        res_raw = f.min_exp - 1
+        a_m = self.get_complex_mantissa()
+        b_m = self.get_complex_mantissa()
+        res_m = self.get_complex_mantissa()
         target_p_exp = res_raw - d
-        split = self.get_random_split(target_p_exp)
-        a_r, b_r = split
-        a_h, b_h = f.to_hex(a_s, a_r, a_m), f.to_hex(b_s, b_r, b_m)
-        p_exp = self.f.get_exp(get_result_from_ref(OP_MUL, a_h, b_h, "0", f.name))
+        a_r, b_r = self.get_random_split(target_p_exp)
+        a_h = f.to_hex(a_s, a_r, a_m)
+        b_h = f.to_hex(b_s, b_r, b_m)
+        p_exp = f.get_exp(get_result_from_ref(OP_MUL, a_h, b_h, "0", f.name))
         res_h = f.to_hex(r_s, p_exp + d, res_m)
         c_h = get_result_from_ref(SOLVER_OPS[op], a_h, b_h, res_h, f.name)
+
+        tv = generate_test_vector(
+            op,
+            int(a_h, 16),
+            int(b_h, 16),
+            int(c_h, 16),
+            f.name,
+            f.name,
+        )
+        cv = run_test_vector(tv)
+        unpacked = unpack_test_vector(cv)
+        interm_sig = bin(unpacked.interm_sig)[2:].zfill(constants.INTER_SIGNIFICAND_LENGTH)
+
+        if "1" not in interm_sig:
+            return False
+
         p_exp, r_exp = self.get_op_details(op, a_h, b_h, c_h)
         c_exp = f.get_exp(c_h)
         if (r_exp - max(p_exp, c_exp)) == d:
