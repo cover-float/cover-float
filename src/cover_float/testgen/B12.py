@@ -17,7 +17,7 @@
 Angela Zheng (angela20061015@gmail.com)
 
 Created:        February 10, 2026
-Last Edited:    March 4, 2026
+Last Edited:    November 29, 2026
 """
 
 # TODO: For future: implement logic to get different a and b exponents in regular cases
@@ -100,6 +100,29 @@ def makeCancellationMantissas(fmt: str, d: int) -> tuple[int, int]:
     return a_m, b_m
 
 
+def makeOffsetCancellationMantissas(fmt: str, d: int) -> tuple[int, int]:
+    """Generate bits for mantissas such that exactly -d bits cancel for exponents differing by one."""
+    m = MANTISSA_BITS[fmt]
+    k = -d
+    # fill the front of a's mantissa with d 0s and the front of b's mantissa with (d-1) 1s (-1 for leading 1)
+    a_prefix = 0
+    b_prefix = ((1 << (k - 1)) - 1) << (m - k + 1)
+    # randomly generate tails for both operands
+    if k <= (m - 1):
+        a_tail = 1 << (m - k - 1)
+        if k < m - 1:
+            a_tail |= random.getrandbits(m - k - 2)
+        b_tail = random.getrandbits(m - k)
+    else:
+        a_tail = 0
+        b_tail = 0
+
+    a_m = a_prefix | a_tail
+    b_m = b_prefix | b_tail
+
+    return a_m, b_m
+
+
 def makeNoCancelMantissas(fmt: str) -> tuple[int, int]:
     """Generate mantissas that result in no bit cancellation (d = 0)"""
     m = MANTISSA_BITS[fmt]
@@ -110,17 +133,24 @@ def makeNoCancelMantissas(fmt: str) -> tuple[int, int]:
     return a_m, b_m
 
 
-def makeCarryMantissas(fmt: str) -> tuple[int, int]:
-    """Generate mantissas that will cause a carry (d = +1)"""
+def makeCarryMantissas(fmt: str, exp_diff: int) -> tuple[int, int]:
+    """Generate mantissas that will cause a carry (d = +1) given an exponent difference"""
     m = MANTISSA_BITS[fmt]
 
-    a_m = (1 << m) - 1  # 1.111...111
-    b_m = a_m  # 1.111...111
+    # set leading bits that will cause the carry
+    a_m = ((1 << exp_diff) - 1) << (m - exp_diff)
+    b_m = 1 << (m - 1)
+
+    # randomly generate tail of mantissas
+    a_m |= random.getrandbits(m - exp_diff)
+    b_m |= random.getrandbits(m - 1)
 
     return a_m, b_m
 
 
-def makeTestVectors(fmt: str, d: int, operation: str, test_f: TextIO, cover_f: TextIO, config: Config) -> None:
+def makeTestVectors(
+    fmt: str, d: int, operation: str, offset: bool, test_f: TextIO, cover_f: TextIO, config: Config
+) -> None:
     m = MANTISSA_BITS[fmt]
     p = m + 1
     min_exp, max_exp = BIASED_EXP[fmt]
@@ -136,34 +166,39 @@ def makeTestVectors(fmt: str, d: int, operation: str, test_f: TextIO, cover_f: T
     # Generate mantissas based on d
     if d == 1:
         is_carry = True
-        a_m, b_m = makeCarryMantissas(fmt)
+        exp_diff = random.randint(0, m)
+        a_m, b_m = makeCarryMantissas(fmt, exp_diff)
+
+        # make sure both exponents are in range
+        a_exp = random.randint(min_exp + exp_diff, max_exp)
+        b_exp = a_exp - exp_diff
     elif d == 0:
         a_m, b_m = makeNoCancelMantissas(fmt)
         b_exp -= 1
     elif d == -p:
         a_m, b_m = makeNegPMantissas(fmt)
         b_exp -= 1
+    elif offset:
+        a_m, b_m = makeOffsetCancellationMantissas(fmt, d)
+        b_exp -= 1
     else:
         a_m, b_m = makeCancellationMantissas(fmt, d)
 
-    # Sign assignments based on whether d is 1
-    if is_add:
-        if is_carry:
-            a_sign = 0
-            b_sign = 0
-        else:
-            a_sign = 0
-            b_sign = 1
-    else:
-        if is_carry:
-            a_sign = 0
-            b_sign = 1
-        else:
-            a_sign = 0
-            b_sign = 0
+    # Determine sign of a
+    a_sign = random.randint(0, 1)
+    # Sign assignment of b based on whether d is 1
+    b_sign = a_sign
+    if not is_add:
+        b_sign = 1 - a_sign
+    if not is_carry:
+        a_sign = 1 - a_sign
 
     a_hex = decimalComponentsToHex(fmt, a_sign, a_exp, a_m)
     b_hex = decimalComponentsToHex(fmt, b_sign, b_exp, b_m)
+
+    # Randomly choose order of inputs
+    if random.random() > 0.5:
+        a_hex, b_hex = b_hex, a_hex
 
     write_fn(fmt, a_hex, b_hex, test_f, cover_f, config)
 
@@ -172,12 +207,15 @@ def CancellationTests(test_f: TextIO, cover_f: TextIO, config: Config, fmt: str)
     p = MANTISSA_BITS[fmt] + 1
 
     for d in range(-p, 2):  # [-p, +1]
-        hashval = reproducible_hash(OP_ADD + fmt + "b12")
-        seed(hashval)
-        makeTestVectors(fmt, d, "add", test_f, cover_f, config)
-        hashval = reproducible_hash(OP_SUB + fmt + "b12")
-        seed(hashval)
-        makeTestVectors(fmt, d, "sub", test_f, cover_f, config)
+        for offset in (True, False):  # for d from 2 to p-1, generate both same exponent and differing exponent
+            if offset and d in [-p, 0, 1]:
+                continue  # avoid overduplicating
+            hashval = reproducible_hash(OP_ADD + fmt + "b12" + str(offset))
+            seed(hashval)
+            makeTestVectors(fmt, d, "add", offset, test_f, cover_f, config)
+            hashval = reproducible_hash(OP_SUB + fmt + "b12" + str(offset))
+            seed(hashval)
+            makeTestVectors(fmt, d, "sub", offset, test_f, cover_f, config)
 
 
 @register_model("B12")
